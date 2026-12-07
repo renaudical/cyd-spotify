@@ -19,6 +19,12 @@ void check();
 // The UI reports whether the screensaver is showing; checks and installs only happen then.
 void setIdle(bool idle);
 
+// True while a newly installed version hasn't confirmed itself yet: restarting now would roll it back.
+bool unconfirmed();
+// Something wants to restart (saved settings): makes the next check due right away, even with the
+// screensaver down, so the version can confirm itself first. Such a check never installs.
+void requestConfirm();
+
 // True from the start of a download until the restart (or failure); the UI shows progress meanwhile.
 bool installing();
 uint8_t percent();

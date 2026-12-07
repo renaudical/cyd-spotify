@@ -17,6 +17,9 @@ namespace web {
 namespace {
 
 constexpr uint32_t kRestartDelayMs = 1000;  // lets the response reach the browser first
+// A version installed moments ago rolls back if it restarts before confirming itself (updater.h), so a
+// restart waits for that, for up to this long; past it (GitHub unreachable) it restarts and rolls back.
+constexpr uint32_t kConfirmWaitMs = 90 * 1000;
 
 WebServer server(80);
 DNSServer dns;
@@ -29,7 +32,19 @@ void sendJson(const JsonDocument& doc) {
   server.send(200, "application/json", body);
 }
 
-void restartSoon() { restart_at = millis() | 1; }
+void restartSoon() {
+  restart_at = millis() | 1;
+  if (updater::unconfirmed()) {
+    Serial.println("web: restarting once this version has confirmed itself");
+    updater::requestConfirm();
+  }
+}
+
+bool restartDue() {
+  if (!restart_at) return false;
+  uint32_t waited = millis() - restart_at;
+  return waited > kRestartDelayMs && (!updater::unconfirmed() || waited > kConfirmWaitMs);
+}
 
 void handleStatus() {
   JsonDocument doc;
@@ -242,7 +257,7 @@ void task(void*) {
     }
     if (dns_up) dns.processNextRequest();
     server.handleClient();
-    if (restart_at && millis() - restart_at > kRestartDelayMs) ESP.restart();
+    if (restartDue()) ESP.restart();
     vTaskDelay(pdMS_TO_TICKS(5));
   }
 }

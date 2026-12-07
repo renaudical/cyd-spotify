@@ -38,6 +38,8 @@ constexpr uint32_t kRetryMs = 30 * 60 * 1000;
 constexpr uint16_t kTimeoutMs = 10000;
 
 std::atomic<bool> idle{false};
+std::atomic<bool> unconfirmed_version{false};
+std::atomic<bool> confirm_requested{false};
 std::atomic<bool> is_installing{false};
 std::atomic<uint8_t> progress{0};
 char target[16] = "";
@@ -124,10 +126,9 @@ bool fetchRelease(Release& release) {
 
 // A newly installed version stays on probation until this runs; see verifyRollbackLater().
 void confirmVersion() {
-  static bool confirmed = false;
-  if (confirmed) return;
-  confirmed = true;
+  if (!unconfirmed_version) return;
   if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) Serial.println("update: version confirmed");
+  unconfirmed_version = false;
 }
 
 // Streams the image into the idle slot, checking its SHA-256 on the way; restarts on success, so it
@@ -199,10 +200,17 @@ void install(const Release& release) {
 
 }  // namespace
 
-void begin() { Serial.printf("update: running %s\n", FIRMWARE_VERSION); }
+void begin() {
+  esp_ota_img_states_t state;
+  unconfirmed_version = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+                        state == ESP_OTA_IMG_PENDING_VERIFY;
+  Serial.printf("update: running %s%s\n", FIRMWARE_VERSION, unconfirmed_version ? " (unconfirmed)" : "");
+}
 
 bool due() {
-  return idle && net::wifi() == net::Wifi::kConnected && (int32_t)(millis() - next_check_at) >= 0;
+  if (net::wifi() != net::Wifi::kConnected) return false;
+  if (confirm_requested && unconfirmed_version) return true;
+  return idle && (int32_t)(millis() - next_check_at) >= 0;
 }
 
 void check() {
@@ -211,18 +219,25 @@ void check() {
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
   // The TLS handshake with api.github.com (ECDSA P-384, verified in software) computes for several
   // seconds without yielding, which would starve core 0's idle task into a watchdog reset.
+  bool requested = confirm_requested.exchange(false);
+  bool confirm_only = requested && !idle;
   disableCore0WDT();
   Release release = {};
   bool reached = fetchRelease(release);
   enableCore0WDT();
   if (reached) {
     confirmVersion();
-    if (release.size && isNewer(release.version.c_str())) install(release);
+    if (!confirm_only && release.size && isNewer(release.version.c_str())) install(release);
   }
   next_check_at = millis() + (reached ? kCheckIntervalMs : kRetryMs);
+  if (!reached && requested) confirm_requested = true;  // keep trying while the restart waits
 }
 
 void setIdle(bool is_idle) { idle = is_idle; }
+
+bool unconfirmed() { return unconfirmed_version; }
+
+void requestConfirm() { confirm_requested = true; }
 
 bool installing() { return is_installing; }
 
