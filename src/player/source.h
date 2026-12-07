@@ -26,12 +26,12 @@ class Source {
   enum class Result : uint8_t {
     kOk,          // out is filled in
     kFailed,      // a network or protocol error; three in a row show as "can't reach"
-    kNotFound,    // there's nothing to talk to (no WiiM on the network)
+    kNotFound,    // there's nothing to talk to (no streamer on the network)
     kNeedsSetup,  // the user has to do something on the settings page first (sign in to Spotify)
   };
 
   virtual ~Source() = default;
-  // For messages: "WiiM", "Spotify".
+  // For messages: "WiiM", "Bluesound", "Spotify".
   virtual const char* name() const = 0;
   virtual Result poll(Poll& out) = 0;
   // The current track's art after a successful poll; empty when it has none.
@@ -48,6 +48,7 @@ class Source {
 };
 
 Source* wiimSource();
+Source* bluesoundSource();
 Source* spotifySource();
 
 // Cuts the next poll's wait short (another task handed the source work to do).

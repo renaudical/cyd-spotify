@@ -257,7 +257,11 @@ void begin() {
   art_image.header.stride = album_art::kSize * sizeof(uint16_t);
   art_image.data_size = kArtBytes;
   art_image.data = reinterpret_cast<const uint8_t*>(art_pixels);
-  source = settings::source() == settings::Source::kSpotify ? spotifySource() : wiimSource();
+  switch (settings::source()) {
+    case settings::Source::kSpotify: source = spotifySource(); break;
+    case settings::Source::kBluesound: source = bluesoundSource(); break;
+    case settings::Source::kWiim: source = wiimSource(); break;
+  }
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(4, sizeof(Command));
   current.link = Link::kWifiConnecting;

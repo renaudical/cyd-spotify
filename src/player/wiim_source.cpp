@@ -8,7 +8,7 @@
 
 #include "settings/settings.h"
 #include "source.h"
-#include "wiim_discovery.h"
+#include "streamer_discovery.h"
 #include "wiim_text.h"
 
 namespace player {
@@ -73,15 +73,8 @@ class WiimSource : public Source {
  private:
   void start() {
     started_ = true;
-    // The setting is empty (the first WiiM found), a WiiM's mDNS name (what the settings page's list
-    // saves, since routers hand out new addresses), or an address someone typed.
-    String setting = settings::wiimHost();
-    if (setting.indexOf('.') < 0) {
-      name_ = setting;
-    } else {
-      fixed_host_ = setting;
-      host_ = setting;
-    }
+    finder_.configure(settings::wiimHost());
+    host_ = finder_.fixedHost();
     tls_.setInsecure();  // the WiiM only speaks HTTPS, with a self-signed certificate
     tls_.setHandshakeTimeout(kTimeoutMs / 1000);
     http_.setReuse(true);
@@ -116,35 +109,17 @@ class WiimSource : public Source {
     return Status::kStopped;
   }
 
-  // Looks for the WiiM on the network: the one named in the settings, else the first one found. A typed
-  // address that stopped answering is swapped for the WiiM on the network only if there's exactly one
-  // (it most likely got a new address), otherwise it's tried again. False if there's nothing to try.
+  // False if there's nothing to try.
   bool findHost() {
-    std::vector<wiim::Device> found = wiim::discover();
-    const wiim::Device* pick = nullptr;
-    for (const wiim::Device& d : found) {
-      if (!name_.isEmpty() && d.name.equalsIgnoreCase(name_)) pick = &d;
-    }
-    if (name_.isEmpty() && !found.empty() && (fixed_host_.isEmpty() || found.size() == 1)) pick = &found[0];
     failures_ = 0;
     disconnect();  // any open connection is to the old address
-    if (pick) {
-      host_ = pick->ip;
-      Serial.printf("wiim: found %s at %s\n", pick->name.c_str(), host_.c_str());
-      return true;
-    }
-    host_ = fixed_host_;
-    if (host_.isEmpty()) {
-      Serial.printf("wiim: %s not found on the network\n", name_.isEmpty() ? "none" : name_.c_str());
-      return false;
-    }
-    return true;
+    host_ = finder_.find();
+    return !host_.isEmpty();
   }
 
   bool started_ = false;
   String host_;        // the address in use; empty until found
-  String name_;        // the WiiM to find by name, or empty for the first one (when fixed_host_ is empty)
-  String fixed_host_;  // an address typed into the settings
+  streamers::Finder finder_{streamers::Kind::kWiim, "wiim"};
   int failures_ = 0;
   String last_art_;
   WiFiClientSecure tls_;

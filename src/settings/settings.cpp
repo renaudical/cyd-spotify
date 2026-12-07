@@ -14,6 +14,7 @@ constexpr char kNamespace[] = "now-playing";  // shared with the theme choice an
 constexpr char kWifiSsid[] = "wifi_ssid";
 constexpr char kWifiPassword[] = "wifi_pass";
 constexpr char kWiimHost[] = "wiim_host";
+constexpr char kBluesoundHost[] = "bs_host";
 constexpr char kTimezone[] = "tz_manual";
 constexpr char kSource[] = "source";
 constexpr char kSpotifyClientId[] = "sp_client";
@@ -72,13 +73,31 @@ void setWifi(const String& ssid, const String& password) {
   put(kWifiPassword, password);
 }
 
+const char* sourceName(Source source) {
+  switch (source) {
+    case Source::kSpotify: return "spotify";
+    case Source::kBluesound: return "bluesound";
+    case Source::kWiim: break;
+  }
+  return "wiim";
+}
+
+bool sourceFromName(const String& name, Source& source) {
+  for (Source s : {Source::kWiim, Source::kSpotify, Source::kBluesound}) {
+    if (name == sourceName(s)) {
+      source = s;
+      return true;
+    }
+  }
+  return false;
+}
+
 Source source() {
-  String s = get(kSource);
-  if (s == "spotify") return Source::kSpotify;
-  if (s == "wiim") return Source::kWiim;
+  Source s;
+  if (sourceFromName(get(kSource), s)) return s;
   return wiimHost().isEmpty() ? Source::kSpotify : Source::kWiim;
 }
-void setSource(Source source) { put(kSource, source == Source::kSpotify ? "spotify" : "wiim"); }
+void setSource(Source source) { put(kSource, sourceName(source)); }
 
 String spotifyClientId() { return get(kSpotifyClientId); }
 void setSpotifyClientId(const String& id) { put(kSpotifyClientId, id); }
@@ -89,6 +108,8 @@ void setSpotifyDevice(const String& name) { put(kSpotifyDevice, name); }
 
 String wiimHost() { return get(kWiimHost); }
 void setWiimHost(const String& host) { put(kWiimHost, host); }
+String bluesoundHost() { return get(kBluesoundHost); }
+void setBluesoundHost(const String& host) { put(kBluesoundHost, host); }
 
 String timezone() { return get(kTimezone); }
 void setTimezone(const String& posix) { put(kTimezone, posix); }

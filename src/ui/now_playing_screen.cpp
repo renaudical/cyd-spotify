@@ -147,7 +147,7 @@ void showTrack(const player::State& s) {
       showMessage((String("Can\xe2\x80\x99t reach ") + s.source).c_str(), "Retrying\xe2\x80\xa6");
       return;
     case player::Link::kNotFound:
-      showMessage("No WiiM found on this network", "Still looking\xe2\x80\xa6");
+      showMessage((String("No ") + s.source + " found on this network").c_str(), "Still looking\xe2\x80\xa6");
       return;
     case player::Link::kNeedsSetup: {
       String address = net::address();

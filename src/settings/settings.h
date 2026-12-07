@@ -15,10 +15,13 @@ String wifiPassword();
 void setWifi(const String& ssid, const String& password);
 
 // Where "now playing" comes from. Defaults to the WiiM if one was configured (dev boards seeded from
-// secrets.h), otherwise Spotify.
-enum class Source { kWiim, kSpotify };
+// secrets.h), otherwise Spotify. Saved as "wiim", "bluesound" or "spotify" (sourceName()).
+enum class Source { kWiim, kSpotify, kBluesound };
 Source source();
 void setSource(Source source);
+const char* sourceName(Source source);
+// False for a name that isn't one.
+bool sourceFromName(const String& name, Source& source);
 
 // Spotify sign-in: the Client ID of the user's own Spotify developer app, and the refresh token from
 // signing in (empty when signed out).
@@ -30,9 +33,11 @@ void setSpotifyRefreshToken(const String& token);
 String spotifyDevice();
 void setSpotifyDevice(const String& name);
 
-// The WiiM's address; empty means find it on the network.
+// The streamer to show: empty (the first one found on the network), its mDNS name, or an address.
 String wiimHost();
 void setWiimHost(const String& host);
+String bluesoundHost();
+void setBluesoundHost(const String& host);
 
 // POSIX TZ string; empty means detect it from the public IP address.
 String timezone();

@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 // What's playing, and the transport controls. The UI only talks to this interface.
-// player_core.cpp implements it on top of a music source (wiim_source.cpp or spotify_source.cpp, picked
+// player_core.cpp implements it on top of a music source (wiim_source.cpp, bluesound_source.cpp or
+// spotify_source.cpp, picked
 // in settings); fake_player.cpp (build with -DFAKE_PLAYER) is a fixed playlist of UI edge cases.
 namespace player {
 
@@ -17,7 +18,7 @@ enum class Link {
   kWifiLost,
   kConnecting,   // to the source
   kUnreachable,  // the source stopped answering
-  kNotFound,     // no WiiM on the network
+  kNotFound,     // no streamer on the network
   kNeedsSetup,   // Spotify isn't signed in yet
 };
 
@@ -25,7 +26,7 @@ struct State {
   // Bumped whenever anything other than the position changes, so the UI can skip redraws.
   uint32_t version;
   Link link;
-  const char* source;  // "WiiM" or "Spotify", for the messages
+  const char* source;  // "WiiM", "Bluesound" or "Spotify", for the messages
   Status status;
   char title[128];
   char artist[96];

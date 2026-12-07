@@ -8,7 +8,7 @@
 #include "net/net.h"
 #include "net/timezones.h"
 #include "player/spotify.h"
-#include "player/wiim_discovery.h"
+#include "player/streamer_discovery.h"
 #include "settings/settings.h"
 #include "settings_page.h"
 #include "updater/updater.h"
@@ -39,8 +39,9 @@ void handleStatus() {
   doc["ssid"] = settings::wifiSsid();
   doc["ip"] = net::address();
   doc["hostname"] = String(settings::hostname()) + ".local";
-  doc["source"] = settings::source() == settings::Source::kSpotify ? "spotify" : "wiim";
+  doc["source"] = settings::sourceName(settings::source());
   doc["wiim_host"] = settings::wiimHost();
+  doc["bluesound_host"] = settings::bluesoundHost();
   doc["spotify_client_id"] = settings::spotifyClientId();
   doc["spotify_signed_in"] = spotify::signedIn();
   doc["spotify_device"] = settings::spotifyDevice();
@@ -68,11 +69,13 @@ void handleNetworks() {
   sendJson(doc);
 }
 
-void handleWiims() {
+// ?kind=wiim|bluesound
+void handleStreamers() {
   JsonDocument doc;
   JsonArray list = doc.to<JsonArray>();
+  auto kind = server.arg("kind") == "bluesound" ? streamers::Kind::kBluesound : streamers::Kind::kWiim;
   if (net::wifi() == net::Wifi::kConnected) {
-    for (const wiim::Device& d : wiim::discover()) {
+    for (const streamers::Device& d : streamers::discover(kind)) {
       JsonObject o = list.add<JsonObject>();
       o["name"] = d.name;
       o["ip"] = d.ip;
@@ -114,10 +117,16 @@ void handleSaveWifi() {
 
 void handleSaveSettings() {
   if (server.hasArg("source")) {
-    settings::setSource(server.arg("source") == "spotify" ? settings::Source::kSpotify : settings::Source::kWiim);
+    settings::Source source;
+    if (!settings::sourceFromName(server.arg("source"), source)) {
+      server.send(400, "text/plain", "Unknown music source");
+      return;
+    }
+    settings::setSource(source);
   }
   if (server.hasArg("spotify_device")) settings::setSpotifyDevice(server.arg("spotify_device"));
   if (server.hasArg("wiim_host")) settings::setWiimHost(server.arg("wiim_host"));
+  if (server.hasArg("bluesound_host")) settings::setBluesoundHost(server.arg("bluesound_host"));
   if (server.hasArg("timezone")) {
     String zone = server.arg("timezone");
     if (zone.length() && !tz::lookup(zone.c_str())) {
@@ -209,7 +218,7 @@ void task(void*) {
   server.on("/", HTTP_GET, handlePage);
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/networks", HTTP_GET, handleNetworks);
-  server.on("/api/wiims", HTTP_GET, handleWiims);
+  server.on("/api/streamers", HTTP_GET, handleStreamers);
   server.on("/api/timezones", HTTP_GET, handleTimezones);
   server.on("/api/wifi", HTTP_POST, handleSaveWifi);
   server.on("/api/settings", HTTP_POST, handleSaveSettings);

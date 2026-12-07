@@ -34,6 +34,7 @@ button:disabled { opacity:.5; cursor:default; }
 .choices { display:flex; gap:8px; margin-top:8px; }
 .choices label { flex:1; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
 .choices input { width:auto; margin-right:6px; }
+.choices small { display:block; color:var(--muted); font-size:.8rem; margin-top:2px; }
 ol { padding-left:1.2em; margin:8px 0 0; font-size:.9rem; }
 li { margin:4px 0; }
 code { display:inline-block; padding:2px 6px; border-radius:4px; background:var(--bg); border:1px solid var(--border); font-size:.85rem; word-break:break-all; }
@@ -64,22 +65,30 @@ code { display:inline-block; padding:2px 6px; border-radius:4px; background:var(
     <section>
       <h2>Music</h2>
       <p class="hint">Where the display gets &ldquo;now playing&rdquo; from.</p>
-      <form id="source-form">
-        <div class="choices">
-          <label><input type="radio" name="source" value="spotify">Spotify</label>
-          <label><input type="radio" name="source" value="wiim">WiiM</label>
-        </div>
-        <button id="source-save" hidden>Switch</button>
-        <p class="msg" id="source-msg"></p>
+      <div class="choices">
+        <label><input type="radio" name="kind" value="spotify">Spotify
+          <small>Your Spotify account, on any device or one Spotify Connect speaker or streamer (Sonos, Bose&hellip;)</small></label>
+        <label><input type="radio" name="kind" value="streamer">Streamer
+          <small>A WiiM or Bluesound streamer on your network, whatever app is playing on it</small></label>
+      </div>
+
+      <form id="spotify-switch" hidden>
+        <button>Switch to Spotify</button>
+        <p class="msg" id="spotify-switch-msg"></p>
       </form>
 
-      <form id="wiim-form" hidden>
-        <p class="hint">Shows whatever your WiiM streamer plays, from any app.</p>
-        <label for="wiim">Device</label>
-        <select id="wiim"><option value="">Automatic (first one found)</option></select>
-        <input id="wiim-other" placeholder="IP address, e.g. 192.168.1.50" hidden>
+      <form id="streamer-form" hidden>
+        <label for="brand">Brand</label>
+        <select id="brand">
+          <option value="wiim">WiiM</option>
+          <option value="bluesound">Bluesound (BluOS: Node, Powernode, Pulse&hellip;)</option>
+        </select>
+        <label for="streamer">Streamer</label>
+        <select id="streamer"></select>
+        <input id="streamer-other" placeholder="IP address, e.g. 192.168.1.50" hidden>
+        <p class="hint" style="margin:6px 0 0">The list shows the streamers of that brand found on your network. Not listed? Check it&rsquo;s on and on the same Wi-Fi, or enter its address. For other brands, choose Spotify above.</p>
         <button>Save</button>
-        <p class="msg" id="wiim-msg"></p>
+        <p class="msg" id="streamer-msg"></p>
       </form>
 
       <div id="spotify" hidden>
@@ -99,7 +108,8 @@ code { display:inline-block; padding:2px 6px; border-radius:4px; background:var(
           <p class="msg" id="sp-login-msg"></p>
         </form>
         <form id="sp-device-form" hidden>
-          <label for="sp-device">Show music playing on</label>
+          <label for="sp-device">Spotify Connect device</label>
+          <p class="hint" style="margin:0 0 6px">Leave it on <b>Any device</b> to show whatever your account plays. To show only one speaker or streamer (a Bluesound Node, Sonos, WiiM&hellip;), play something on it from the Spotify app first (tap the speaker icon at the bottom of the Now Playing screen and pick it), then <a href="" onclick="location.reload();return false">reload this page</a> and pick it here. Spotify only lists devices that are on and have been used recently.</p>
           <select id="sp-device"><option value="">Any device</option></select>
           <button>Save</button>
           <button type="button" class="secondary" id="sp-signout">Disconnect Spotify</button>
@@ -180,18 +190,23 @@ async function loadNetworks(current) {
   $("ssid-other").hidden = sel.value !== OTHER;
 }
 
-async function loadWiims(current) {
-  const sel = $("wiim");
-  try {
-    const list = await (await fetch("/api/wiims")).json();
-    // Saved by name, so the display still finds it when the router gives it a new address.
-    for (const d of list) sel.append(option(d.name, `${d.name} (${d.ip})`));
-    const match = list.find(d => d.ip === current);  // saved by address before names were
-    if (match) current = match.name;
-    else if (current && !list.some(d => d.name === current)) sel.append(option(current, current));
-  } catch {}
-  sel.append(option(OTHER, "Enter an address…"));
+async function loadStreamers(kind, current) {
+  const sel = $("streamer");
+  sel.replaceChildren(option("", "Looking\u2026"));
+  sel.disabled = true;
+  let list = [];
+  try { list = await (await fetch("/api/streamers?kind=" + kind)).json(); } catch {}
+  if ($("brand").value !== kind) return;  // the brand changed while this was loading
+  sel.replaceChildren(option("", list.length ? "Automatic (first one found)" : "Automatic (none found yet)"));
+  // Saved by name, so the display still finds it when the router gives it a new address.
+  for (const d of list) sel.append(option(d.name, `${d.name} (${d.ip})`));
+  const match = list.find(d => d.ip === current);  // saved by address before names were
+  if (match) current = match.name;
+  else if (current && !list.some(d => d.name === current)) sel.append(option(current, current));
+  sel.append(option(OTHER, "Enter an address\u2026"));
   sel.value = current;
+  sel.disabled = false;
+  $("streamer-other").hidden = sel.value !== OTHER;
 }
 
 async function loadSpotifyDevices(current) {
@@ -223,7 +238,7 @@ async function main() {
   document.title = s.name;
   $("sub").textContent = `Version ${s.version}`;
   toggleOther("ssid", "ssid-other");
-  toggleOther("wiim", "wiim-other");
+  toggleOther("streamer", "streamer-other");
 
   if (s.setup) {
     $("wifi-hint").textContent = s.ssid
@@ -235,13 +250,25 @@ async function main() {
     $("flip").value = s.flip_screen ? "1" : "0";
     $("saver").value = s.art_screensaver ? "1" : "0";
     $("normal").hidden = false;
-    for (const r of document.querySelectorAll("input[name=source]")) {
-      r.checked = r.value === s.source;
-      r.onchange = () => { $("source-save").hidden = r.value === s.source; };
+    const onSpotify = s.source === "spotify";
+    const hosts = { wiim: s.wiim_host, bluesound: s.bluesound_host };
+    $("brand").value = onSpotify ? "wiim" : s.source;
+    $("brand").onchange = () => loadStreamers($("brand").value, hosts[$("brand").value]);
+    let streamersLoaded = false;
+    const showKind = kind => {
+      $("spotify").hidden = !(kind === "spotify" && onSpotify);
+      $("spotify-switch").hidden = !(kind === "spotify" && !onSpotify);
+      $("streamer-form").hidden = kind !== "streamer";
+      if (kind === "streamer" && !streamersLoaded) {
+        streamersLoaded = true;
+        loadStreamers($("brand").value, hosts[$("brand").value]);
+      }
+    };
+    for (const r of document.querySelectorAll("input[name=kind]")) {
+      r.checked = (r.value === "spotify") === onSpotify;
+      r.onchange = () => showKind(r.value);
     }
-    $("wiim-form").hidden = s.source !== "wiim";
-    $("spotify").hidden = s.source !== "spotify";
-    if (s.source === "wiim") loadWiims(s.wiim_host);
+    showKind(onSpotify ? "spotify" : "streamer");
     if (s.source === "spotify") {
       $("sp-redirect").textContent = s.spotify_redirect_uri;
       $("sp-client").value = s.spotify_client_id;
@@ -261,10 +288,9 @@ async function main() {
       `Saved. The display is restarting to join “${ssid}”. ` +
       (s.setup ? "Reconnect this phone to your usual Wi-Fi." : "This page will stop responding if the network changes."));
   };
-  $("source-form").onsubmit = e => {
+  $("spotify-switch").onsubmit = e => {
     e.preventDefault();
-    const source = document.querySelector("input[name=source]:checked").value;
-    post("/api/settings", { source }, "source-msg", "Saved. The display is restarting; reload this page in a moment.");
+    post("/api/settings", { source: "spotify" }, "spotify-switch-msg", "Saved. The display is restarting; reload this page in a moment.");
   };
   $("sp-login").onsubmit = async e => {
     e.preventDefault();
@@ -283,10 +309,11 @@ async function main() {
     post("/api/settings", { spotify_device: $("sp-device").value }, "sp-device-msg", "Saved. The display is restarting.");
   };
   $("sp-signout").onclick = () => post("/api/spotify/signout", {}, "sp-device-msg", "Disconnected. The display is restarting.");
-  $("wiim-form").onsubmit = e => {
+  $("streamer-form").onsubmit = e => {
     e.preventDefault();
-    const host = $("wiim").value === OTHER ? $("wiim-other").value.trim() : $("wiim").value;
-    post("/api/settings", { wiim_host: host }, "wiim-msg", "Saved. The display is restarting.");
+    const kind = $("brand").value;
+    const host = $("streamer").value === OTHER ? $("streamer-other").value.trim() : $("streamer").value;
+    post("/api/settings", { source: kind, [kind + "_host"]: host }, "streamer-msg", "Saved. The display is restarting.");
   };
   $("tz-form").onsubmit = e => {
     e.preventDefault();
